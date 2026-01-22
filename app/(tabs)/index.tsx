@@ -1,98 +1,193 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  FlatList,
+  StyleSheet,
+} from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useEffect, useState } from "react";
+import TodoItem from "../../components/TodoItem";
+import { Colors } from "../../constants/colors";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+type Todo = {
+  id: string;
+  text: string;
+  done: boolean;
+};
 
-export default function HomeScreen() {
+type Filter = "all" | "active" | "done";
+
+const STORAGE_KEY = "@todo_list";
+
+export default function TodoScreen() {
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [text, setText] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+
+  useEffect(() => {
+    loadTodos();
+  }, []);
+
+  const saveTodos = async (data: Todo[]) => {
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  };
+
+  const loadTodos = async () => {
+    const data = await AsyncStorage.getItem(STORAGE_KEY);
+    if (data) setTodos(JSON.parse(data));
+  };
+
+  const addTodo = () => {
+    if (!text.trim()) return;
+
+    const newTodo: Todo = {
+      id: Date.now().toString(),
+      text,
+      done: false,
+    };
+
+    const newList = [newTodo, ...todos];
+    setTodos(newList);
+    saveTodos(newList);
+    setText("");
+  };
+
+  const toggleTodo = (id: string) => {
+    const newList = todos.map((t) =>
+      t.id === id ? { ...t, done: !t.done } : t,
+    );
+    setTodos(newList);
+    saveTodos(newList);
+  };
+
+  const deleteTodo = (id: string) => {
+    const newList = todos.filter((t) => t.id !== id);
+    setTodos(newList);
+    saveTodos(newList);
+  };
+
+  const filteredTodos = todos.filter((t) => {
+    if (filter === "active") return !t.done;
+    if (filter === "done") return t.done;
+    return true;
+  });
+
+  const doneCount = todos.filter((t) => t.done).length;
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <View style={styles.container}>
+      {/* HEADER */}
+      <Text style={styles.title}>📋 Todo List</Text>
+      <Text style={styles.subtitle}>
+        {doneCount} / {todos.length} selesai
+      </Text>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      {/* INPUT */}
+      <View style={styles.inputBox}>
+        <TextInput
+          placeholder="Tambah tugas baru..."
+          value={text}
+          onChangeText={setText}
+          style={styles.input}
+        />
+        <TouchableOpacity style={styles.addBtn} onPress={addTodo}>
+          <Text style={styles.addText}>＋</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* FILTER */}
+      <View style={styles.filterBox}>
+        {["all", "active", "done"].map((f) => (
+          <TouchableOpacity
+            key={f}
+            onPress={() => setFilter(f as Filter)}
+            style={[styles.filterBtn, filter === f && styles.filterActive]}
+          >
+            <Text style={styles.filterText}>{f.toUpperCase()}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {/* LIST */}
+      <FlatList
+        data={filteredTodos}
+        keyExtractor={(item) => item.id}
+        ListEmptyComponent={
+          <Text style={styles.empty}>Belum ada tugas 😴</Text>
+        }
+        renderItem={({ item }) => (
+          <TodoItem
+            item={item}
+            onToggle={() => toggleTodo(item.id)}
+            onDelete={() => deleteTodo(item.id)}
+          />
+        )}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    padding: 20,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  title: {
+    fontSize: 28,
+    fontWeight: "bold",
+    textAlign: "center",
+    color: Colors.text,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  subtitle: {
+    textAlign: "center",
+    color: Colors.gray,
+    marginBottom: 15,
+  },
+  inputBox: {
+    flexDirection: "row",
+    marginBottom: 10,
+  },
+  input: {
+    flex: 1,
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    paddingHorizontal: 15,
+  },
+  addBtn: {
+    backgroundColor: Colors.primary,
+    width: 50,
+    marginLeft: 10,
+    borderRadius: 14,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  addText: { color: "#fff", fontSize: 24 },
+  filterBox: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+  filterBtn: {
+    flex: 1,
+    padding: 8,
+    marginHorizontal: 4,
+    borderRadius: 10,
+    backgroundColor: "#eee",
+    alignItems: "center",
+  },
+  filterActive: {
+    backgroundColor: Colors.primary,
+  },
+  filterText: {
+    fontWeight: "bold",
+    color: "#000",
+  },
+  empty: {
+    textAlign: "center",
+    marginTop: 30,
+    color: <Colors className="gray"></Colors>,
   },
 });
